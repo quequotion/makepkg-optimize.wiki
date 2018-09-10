@@ -1,0 +1,81 @@
+{{Lowercase title}}
+{{Related articles start}}
+{{Related|DeveloperWiki:Building in a Clean Chroot}}
+{{Related|Arch User Repository}}
+{{Related articles end}}
+
+[https://aur.archlinux.org/packages/makepkg-optimize/ makepkg-optimize] is a collection of supplemental "build_env" and "tidy" scripts for [https://aur.archlinux.org/packages/pacman-buildenv_ext-git/ pacman-buildenv_ext-git], a fork of [https://aur.archlinux.org/packages/pacman-git/ pacman-git]. Their purpose is to provide macros to [https://wiki.archlinux.org/index.php/Makepkg makepkg] for several kinds of optimization in build and packaging stages, both in response to [https://lists.archlinux.org/pipermail/pacman-dev/2016-February/020826.html the simplification of makepkg] and as a proposal [https://lists.archlinux.org/pipermail/pacman-dev/2018-May/022498.html for a future version of pacman].
+
+== Installation ==
+
+Install [https://aur.archlinux.org/packages/pacman-buildenv_ext-git/ pacman-buildenv_ext-git] and [https://aur.archlinux.org/packages/makepkg-optimize/ makepkg-optimize] from the [https://aur.archlinux.org/ AUR] or this repository.
+
+To make optimizations available, install their backends: [https://www.archlinux.org/packages/?name=graphite graphite], [https://www.archlinux.org/packages/?name=openmp openmp], [https://www.archlinux.org/packages/?name=upx upx], [https://www.archlinux.org/packages/?name=optipng optipng], and [https://aur.archlinux.org/packages/nodejs-svgo nodejs-svgo]
+
+=== Configuration ===
+
+makepkg-optimize generates an additional [https://jlk.fjfi.cvut.cz/arch/manpages/man/makepkg.conf.5 configuration file], from your current makepkg configuration, with supplementary options for optimization that are disabled by default.
+
+== Build an optimized package ==
+
+First, edit "[[makepkg-optimize#Configuration|/etc/makepkg-optimize.conf]]" and select your preferred optimizations for "[https://wiki.archlinux.org/index.php/Makepkg#Building_optimized_binaries ARCHITECTURE, COMPILE FLAGS]", "BUILD ENVIRONMENT", "GLOBAL PACKAGE OPTIONS" and "COMPRESSION DEFAULTS".
+
+'''Warning:''' While many packages build with all optimizations enabled, some will not. It may take a few attempts to find which--if any--optimizations a package is compatible with. Some software may also experience runtime problems caused by over-optimization.
+
+When [https://wiki.archlinux.org/index.php/Makepkg#Usage building], pass the makepkg-optimize configuration file to makepkg:
+
+ $ makepkg --config /etc/makepkg-optimize.conf
+
+'''Note:''' Building with [https://en.wikipedia.org/wiki/Profile-guided_optimization Profile-guided optimization] requires that a package be built and installed ''twice''. The first phase initiates profile generation in "$PROFDEST/$pkgbase.gen" while the second moves the profiles to "$PROFDEST/$pkgbase.used" and applies them to the software being packaged.
+
+== Build an optimized package in a [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot clean chroot] ==
+
+'''Note:''' Read [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Classic_Way Building in a Clean Chroot] and familiarize yourself with the "Classic Way".
+
+It is not necessary to install [https://aur.archlinux.org/packages/pacman-buildenv_ext-git/ pacman-buildenv_ext-git] or [https://aur.archlinux.org/packages/makepkg-optimize/ makepkg-optimize] in your Archlinux installation. Alternatively, they can be used to build optimized packages within a [https://wiki.archlinux.org/index.php/Change_root chroot].
+
+=== Chroot Setup ===
+
+After [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Setting_Up_A_Chroot setting up a chroot], a few additional steps are needed.
+
+==== Install required packages ====
+
+First, install [https://wiki.archlinux.org/index.php/Git Git] and some of the backends for [https://aur.archlinux.org/packages/makepkg-optimize/ makepkg-optimize]'s macros in the chroot:
+
+ $ arch-nspawn -M /etc/makepkg.conf "$CHROOT"/root pacman -S git graphite openmp upx optipng
+
+Then [https://wiki.archlinux.org/index.php/Arch_User_Repository#Acquire_build_files download], [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Building_in_the_Chroot build] and [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Manual_package_installation install] [https://aur.archlinux.org/packages/pacman-buildenv_ext-git/ pacman-buildenv_ext-git], [https://aur.archlinux.org/packages/makepkg-optimize/ makepkg-optimize], and [https://aur.archlinux.org/packages/nodejs-svgo/ nodejs-svgo].
+
+==== Create a [https://en.wikipedia.org/wiki/Profile-guided_optimization Profile-guided optimization] cache ====
+
+First, create a folder in the same place--both inside and outside of the chroot--to store profiles:
+
+ # mkdir -m 777 {"$CHROOT"/root,}/mnt/pgo
+
+Then edit "$CHROOT/root/etc/makepkg-optimize.conf" and set "PROFDEST=/mnt/pgo" under "PACKAGE OUTPUT".
+
+=== Using the chroot ===
+
+'''Note:''' When [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Building_in_the_Chroot updating] the chroot, [[Makepkg-optimize#Install required packages|AUR packages]] will have to be updated manually.
+
+==== Build a package ====
+
+First, edit "[[Makepkg-optimize#Configuration|$CHROOT/root/etc/makepkg-optimize.conf]]" and select your preferred optimizations for "[https://wiki.archlinux.org/index.php/Makepkg#Building_optimized_binaries ARCHITECTURE, COMPILE FLAGS]", "BUILD ENVIRONMENT", "GLOBAL PACKAGE OPTIONS" and "COMPRESSION DEFAULTS".
+
+When [https://wiki.archlinux.org/index.php/DeveloperWiki:Building_in_a_Clean_Chroot#Building_in_the_Chroot building], pass the makepkg-optimize configuration file to makepkg:
+
+ $ makechrootpkg -c -r "$CHROOT" -- --config /etc/makepkg-optimize.conf
+
+===== Building with [https://en.wikipedia.org/wiki/Profile-guided_optimization Profile-guided optimization] =====
+
+After the first building phase, bind the PGO folder:
+
+ # mount -o bind {,"$CHROOT"/"$USER"}/mnt/pgo
+
+Once the package is built and [https://wiki.archlinux.org/index.php/Pacman#Additional_commands installed], test-run its executables.
+
+Then, for the second building phase, remove cruft but ''do not'' clean the chroot:
+
+'''Note:''' If you have rebooted, be sure to rebind the PGO folder!
+
+ $ rm -rf *.pkg.tar.xz pkg src; makechrootpkg -r "$CHROOT" -- --config /etc/makepkg-optimize.conf
